@@ -1,0 +1,18 @@
+NOX - upload system setup (free, one time)
+
+1. Make a project on supabase.com.
+2. Authentication > Users > Add user: your email and a strong password (tick auto confirm).
+3. Authentication settings: turn OFF "Allow new users to sign up".
+4. Storage > New bucket: name it   site   and make it Public.
+5. SQL Editor: paste this, put YOUR email in place of bindidgondal@gmail.com, and run it.
+
+create policy "nox read" on storage.objects for select using (bucket_id = 'site');
+create policy "nox admin add" on storage.objects for insert to authenticated
+  with check (bucket_id = 'site' and auth.jwt()->>'email' = 'bindidgondal@gmail.com');
+create policy "nox admin delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'site' and auth.jwt()->>'email' = 'bindidgondal@gmail.com');
+
+6. Project Settings > API: copy the Project URL and the anon public key into config.js.
+7. Upload all files to Vercel. Open  your-site.vercel.app/#manage  and log in.
+
+The free plan limits each file to 50 MB.

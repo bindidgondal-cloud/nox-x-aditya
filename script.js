@@ -92,114 +92,65 @@ function download(item, n) {
   save("nox-counts", counts); renderItems();
 }
 
-/* ===== GALLERY =====
-   LocalStorage is private to ONE browser: visitors will not see your uploads.
-   For a public gallery, replace load/save with:
-   - Supabase: storage.from('gallery').upload(), then insert title/category/url in a table
-   - Firebase: Storage for images + Firestore for details
-   - Cloudinary: upload widget, store the returned secure_url in a database
-   Protect uploads with login and server-side rules (a hidden button is not security). */
-let photos = load("nox-photos", []);
-function renderPhotos() {
-  const g = $("#gallery-grid");
-  g.textContent = photos.length ? "" : "No photos yet. Upload your first FPS proof or HUD.";
-  photos.forEach(p => { // textContent keeps user text from running as HTML
-    const f = document.createElement("figure"), img = new Image(), cap = document.createElement("figcaption"),
-          del = document.createElement("button"), t = document.createElement("strong"), s = document.createElement("small");
-    img.src = p.src; img.alt = p.title; img.tabIndex = 0;
-    t.textContent = p.title; s.textContent = " " + p.cat; del.textContent = "Delete";
-    img.onclick = img.onkeydown = e => {
-      if (e.key && e.key !== "Enter") return;
-      $("#big").src = p.src; $("#big").alt = p.title;
-      $("#big-title").textContent = p.title; $("#big-desc").textContent = p.desc;
-      $("#box").showModal();
-    };
-    del.onclick = () => { photos = photos.filter(x => x !== p); save("nox-photos", photos); renderPhotos(); };
-    cap.append(del, t, s); f.append(img, cap); g.append(f);
-  });
-}
-/* Read with FileReader, then shrink so LocalStorage (about 5 MB) lasts longer */
-const shrink = file => new Promise((ok, fail) => {
-  const r = new FileReader();
-  r.onload = () => {
-    const img = new Image();
-    img.onload = () => {
-      const k = Math.min(1, 1200 / Math.max(img.width, img.height)), c = document.createElement("canvas");
-      c.width = img.width * k; c.height = img.height * k;
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      ok(c.toDataURL("image/jpeg", .8));
-    };
-    img.onerror = fail; img.src = r.result;
-  };
-  r.onerror = fail; r.readAsDataURL(file);
-});
-$("#form").onsubmit = async e => {
-  e.preventDefault();
-  try {
-    const src = await shrink($("#file").files[0]);
-    photos.unshift({ src, title: $("#title").value, cat: $("#cat").value, desc: $("#desc").value });
-    const stored = save("nox-photos", photos);
-    renderPhotos(); e.target.reset(); $("#msg").textContent = "";
-    if (stored) $("#upload").close();
-    else $("#msg").textContent = "Shown for this visit only: storage is full or blocked.";
-  } catch { $("#msg").textContent = "Could not read that image. Try a JPG or PNG."; }
-};
-
 /* ===== UI ===== */
 document.addEventListener("click", e => {
   const d = e.target.dataset;
   if (d.filter) { filter = d.filter; renderItems(); }
-  if (d.go) { filter = d.go; renderItems(); $("#free").scrollIntoView(); }
+  if (d.go) { filter = d.go; renderItems(); location.hash = "free"; }
   if (d.dl) download(ITEMS[d.dl], d.n);
   if ("close" in d) e.target.closest("dialog").close();
 });
-$("#open-upload").onclick = () => $("#upload").showModal();
 $("#menu").onclick = () => $("#links").classList.toggle("open");
 $("#links").onclick = () => $("#links").classList.remove("open");
 
-const io = new IntersectionObserver(es => es.forEach(x => x.isIntersecting && x.target.classList.add("show")));
-document.querySelectorAll(".reveal").forEach(el => io.observe(el));
-
-/* Rising red particles */
+/* ===== Connected particles ===== */
 const cv = $("#fx"), cx = cv.getContext("2d");
-const dots = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), v: 12 + Math.random() * 20 })); // v = pixels per second
+const dots = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), a: Math.random() - .5, b: Math.random() - .5 }));
 let last = 0;
 (function draw(now = 0) {
-  if (cv.width !== cv.clientWidth || cv.height !== cv.clientHeight) { cv.width = cv.clientWidth; cv.height = cv.clientHeight; }
-  const dt = Math.min((now - last) / 1000, 0.05); last = now;
-  cx.clearRect(0, 0, cv.width, cv.height); cx.fillStyle = "#ff1e1e";
-  dots.forEach(p => { p.y = (p.y - p.v * dt / cv.height + 1) % 1; cx.fillRect(p.x * cv.width, p.y * cv.height, 2.5, 2.5); });
+  if (cv.width !== innerWidth || cv.height !== innerHeight) { cv.width = innerWidth; cv.height = innerHeight; }
+  const dt = Math.min((now - last) / 1000, .05); last = now;
+  cx.clearRect(0, 0, cv.width, cv.height); cx.fillStyle = "#ffffff77";
+  dots.forEach((p, i) => {
+    p.x = (p.x + p.a * 30 * dt / cv.width + 1) % 1; p.y = (p.y + p.b * 30 * dt / cv.height + 1) % 1;
+    const x = p.x * cv.width, y = p.y * cv.height;
+    cx.beginPath(); cx.arc(x, y, 2, 0, 7); cx.fill();
+    dots.slice(i + 1).forEach(q => {
+      const d = Math.hypot(x - q.x * cv.width, y - q.y * cv.height);
+      if (d < 110) { cx.strokeStyle = `rgba(255,80,90,${.25 * (1 - d / 110)})`; cx.beginPath(); cx.moveTo(x, y); cx.lineTo(q.x * cv.width, q.y * cv.height); cx.stroke(); }
+    });
+  });
   requestAnimationFrame(draw);
 })();
 
-renderItems(); renderPhotos();
-
-/* ===== Phonk music ===== */
-const music = $("#music"), soundBtn = $("#sound"), VOLUME = 0.35; // 0 to 1
-let fade;
+/* ===== Phonk player: add songs here ===== */
+const SONGS = [
+  ["Parano (Slowed)", "phonk1.mp3"], ["Luz Roja", "phonk2.mp3"], ["Matadora", "phonk3.mp3"],
+  ["Mente Má", "phonk4.mp3"], ["Rayelo", "phonk5.mp3"], ["Базовый минимум", "phonk6.mp3"]
+];
+const music = $("#music"), soundBtn = $("#sound"), track = $("#track");
+music.volume = 0.35;
+SONGS.forEach(([name], i) => track.add(new Option(name, i)));
+track.value = SONGS[load("nox-track", 0)] ? load("nox-track", 0) : 0;
+function setTrack(i, play) {
+  track.value = i; music.src = SONGS[i][1]; save("nox-track", i);
+  if (play) music.play().catch(() => {});
+}
 function syncSound() {
-  const on = !music.paused;
-  soundBtn.classList.toggle("playing", on);
-  soundBtn.setAttribute("aria-label", on ? "Mute music" : "Play music");
-  $("#sound-label").textContent = on ? "Mute" : "Unmute";
+  soundBtn.classList.toggle("playing", !music.paused);
+  soundBtn.setAttribute("aria-label", music.paused ? "Play music" : "Mute music");
+  $("#sound-label").textContent = music.paused ? "Unmute" : "Mute";
 }
-function playMusic() {
-  clearInterval(fade);
-  music.volume = 0;
-  music.play().then(() => {
-    fade = setInterval(() => { // smooth fade in
-      music.volume = Math.min(VOLUME, music.volume + 0.02);
-      if (music.volume >= VOLUME) clearInterval(fade);
-    }, 80);
-  }).catch(syncSound);
-}
+const next = () => setTrack((+track.value + 1) % SONGS.length, true);
+setTrack(+track.value, false);
 music.onplay = music.onpause = syncSound;
-soundBtn.onclick = () => music.paused ? playMusic() : music.pause();
+music.onended = next;
+$("#next").onclick = next;
+track.onchange = () => setTrack(+track.value, true);
+soundBtn.onclick = () => music.paused ? music.play() : music.pause();
 $("#enter").showModal();
-document.querySelectorAll("[data-enter]").forEach(b => b.onclick = () => {
-  if (b.dataset.enter === "sound") playMusic();
-  $("#enter").close();
-});
+$("#enter").onclose = () => { music.play().catch(() => {}); $("#bg").play().catch(() => {}); };
+$("[data-enter]").onclick = () => $("#enter").close();
 
 /* ===== Card spotlight + scroll bar ===== */
 document.addEventListener("pointermove", e => {
@@ -234,5 +185,59 @@ card.onpointermove = e => {
 };
 card.onpointerleave = () => card.style.transform = "";
 
-/* Retry the background video after the first click, if autoplay was blocked */
-addEventListener("click", () => $("#bg").play().catch(() => {}), { once: true });
+
+/* ===== Pages: only the chosen section is visible ===== */
+function route() {
+  const id = location.hash.slice(1);
+  const page = document.querySelector(`[data-page="${id}"]`) ? id : "home";
+  document.querySelectorAll(".page").forEach(s => s.classList.toggle("show", s.dataset.page === page));
+  document.querySelectorAll("#links a").forEach(a => a.classList.toggle("on", a.hash === "#" + page));
+  scrollTo(0, 0);
+}
+addEventListener("hashchange", route); route();
+
+/* ===== Sensi Pro (starting values on the 0-200 scale) ===== */
+function sensi() {
+  const dev = $("#s-dev").value, pc = dev === "0", feel = +$("#s-feel").value;
+  const names = ["General", "Red Dot", "2x Scope", "4x Scope", "Sniper Scope", "Free Look"];
+  let rows;
+  if (pc) { // emulator: in-game sliders at 0, aim is set by the keymapping X / Y
+    const [x, y] = { low: [0.65, 0.95], med: [1, 1.7], high: [2.65, 2.5] }[$("#s-level").value];
+    const dpi = Math.min(6400, Math.max(200, +$("#s-dpi").value || 800)), k = 800 / dpi;
+    rows = [["Mouse DPI", dpi], ["X sensitivity", (x * k).toFixed(2)], ["Y sensitivity", (y * k * (1 + feel / 100)).toFixed(2)], ["Tweaks", 16450], ...names.map(n => [n, 0])];
+  } else {
+    const add = +dev + +$("#s-style").value + feel;
+    rows = [160, 145, 135, 125, 80, 110].map((v, i) => [names[i], Math.max(0, Math.min(200, v + add))]);
+  }
+  $("#s-level").parentElement.hidden = $("#s-dpi").parentElement.hidden = !pc;
+  $("#s-style").parentElement.hidden = pc;
+  $("#s-out").innerHTML = rows.map(([n, v]) => `<div><span>${n}</span><b>${v}</b></div>`).join("");
+}
+["#s-dev", "#s-style", "#s-feel", "#s-level", "#s-dpi"].forEach(s => $(s).oninput = sensi); sensi();
+$("#s-copy").onclick = e => navigator.clipboard.writeText([...$("#s-out").children].map(d => d.firstChild.textContent + ": " + d.lastChild.textContent).join("\n"))
+  .then(() => e.target.textContent = "Copied", () => e.target.textContent = "Could not copy");
+
+/* ===== Cursor dot + ring ===== */
+let mx = 0, my = 0, rx = 0, ry = 0;
+addEventListener("pointermove", e => {
+  if (e.pointerType !== "mouse") return;
+  document.body.classList.add("mouse");
+  mx = e.clientX; my = e.clientY;
+  $("#dot").style.translate = `${mx}px ${my}px`;
+  $("#ring").classList.toggle("big", !!e.target.closest("a,button,select"));
+});
+(function follow() {
+  rx += (mx - rx) * .15; ry += (my - ry) * .15;
+  $("#ring").style.translate = `${rx}px ${ry}px`;
+  requestAnimationFrame(follow);
+})();
+
+/* ===== Live wallpapers ===== */
+const wall = $("#wall");
+function setWall(name) {
+  const v = $("#bg");
+  if (!v.src.endsWith(name + ".mp4")) { v.poster = name === "bg" ? "bg.jpg" : ""; v.src = name + ".mp4"; v.play().catch(() => {}); }
+  wall.value = name; save("nox-wall", name);
+}
+wall.onchange = () => setWall(wall.value);
+setWall(load("nox-wall", "bg") === "bg2" ? "bg2" : "bg");
